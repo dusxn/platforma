@@ -29,6 +29,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class StudentTaskService {
     private final StudentRepository studentRepository;
+    private final GroupRepository groupRepository;
     private final TaskRepository taskRepository;
     private final ExamRegistrationRepository examRegistrationRepository;
     private final SolutionRepository solutionRepository;
@@ -80,6 +81,30 @@ public class StudentTaskService {
         solutionRepository.save(solution);
 
         return new TaskArchive(new FileSystemResource(archivePath), archivePath.getFileName().toString());
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isRegisteredForExamTerm(String username,
+                                           String firstName,
+                                           String lastName,
+                                           String indexNumber,
+                                           Long examTermId,
+                                           Long groupId) {
+        Student student = studentRepository.findByUser_Username(username)
+                .orElseThrow(() -> new ForbiddenException("The logged-in user does not have a student profile"));
+
+        boolean identityMatches = student.getFirstName().equalsIgnoreCase(firstName.trim())
+                && student.getLastName().equalsIgnoreCase(lastName.trim())
+                && student.getIndexNumber().equalsIgnoreCase(indexNumber.trim());
+        boolean groupBelongsToExamTerm = groupRepository.findById(groupId)
+                .map(group -> group.getExamTerm() != null
+                        && examTermId.equals(group.getExamTerm().getId()))
+                .orElse(false);
+
+        return identityMatches
+                && groupBelongsToExamTerm
+                && examRegistrationRepository.existsByStudentIdAndExamTermIdAndGroupId(
+                student.getId(), examTermId, groupId);
     }
 
     private Path resolveArchivePath(String relativePath) {
