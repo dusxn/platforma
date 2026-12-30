@@ -18,4 +18,10 @@ odgovaraju studentskom nalogu i da li je student na spisku za baš tu grupu i te
 Ako provera ne uspe, ekran prikazuje poruku da prijava nije potvrđena.
 
 Provera koristi `POST /api/student/registrations/verify` i zahteva studentski JWT.
-Ovaj korak još ne preuzima zadatak niti otvara editor.
+
+## Preuzimanje zadatka
+
+Nakon potvrde prijave klijent ucitava zadatke studenta i prikazuje samo one koji
+pripadaju izabranoj grupi i terminu. Dugme za preuzimanje poziva
+`GET /api/student/tasks/{taskId}/download`; backend ponovo proverava prijavu i
+vremenski prozor polaganja pre nego sto vrati ZIP arhivu.

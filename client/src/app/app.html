@@ -110,6 +110,31 @@
       >
         {{ result.message }}
       </p>
+
+      @if (result.registered && !isBusy()) {
+        <section class="tasks">
+          <h2>Zadaci za polaganje</h2>
+          @if (availableTasks().length > 0) {
+            @for (task of availableTasks(); track task.taskId) {
+              <div class="task">
+                <div>
+                  <strong>Zadatak {{ task.taskId }} - {{ task.title }}</strong>
+                  <p>{{ task.groupName }}</p>
+                </div>
+                <button
+                  type="button"
+                  [disabled]="downloadingTaskId() !== null"
+                  (click)="downloadTask(task)"
+                >
+                  {{ downloadingTaskId() === task.taskId ? 'Preuzimanje...' : 'Preuzmi ZIP' }}
+                </button>
+              </div>
+            }
+          } @else if (!taskLoadFailed()) {
+            <p class="hint">Za izabranu grupu i termin trenutno nema postavljenih zadataka.</p>
+          }
+        </section>
+      }
     }
   </section>
 </main>

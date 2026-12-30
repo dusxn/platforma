@@ -13,6 +13,14 @@ interface RegistrationVerification {
   message: string;
 }
 
+interface StudentTask {
+  taskId: number;
+  title: string;
+  groupId: number;
+  groupName: string;
+  examTermId: number;
+}
+
 @Component({
   imports: [FormsModule],
   selector: 'app-root',
@@ -24,6 +32,9 @@ export class App {
   isBusy = signal(false);
   errorMessage = signal('');
   verification = signal<RegistrationVerification | null>(null);
+  availableTasks = signal<StudentTask[]>([]);
+  taskLoadFailed = signal(false);
+  downloadingTaskId = signal<number | null>(null);
 
   loginForm = { username: '', password: '' };
   registrationForm = {
@@ -67,17 +78,48 @@ export class App {
   verifyRegistration(): void {
     this.errorMessage.set('');
     this.verification.set(null);
+    this.availableTasks.set([]);
+    this.taskLoadFailed.set(false);
     this.isBusy.set(true);
+
+    const request = {
+      ...this.registrationForm,
+      examTermId: Number(this.registrationForm.examTermId),
+      groupId: Number(this.registrationForm.groupId),
+    };
 
     this.http
       .post<RegistrationVerification>(
         '/api/student/registrations/verify',
-        this.registrationForm,
+        request,
       )
       .subscribe({
         next: (response) => {
           this.verification.set(response);
-          this.isBusy.set(false);
+          if (!response.registered) {
+            this.isBusy.set(false);
+            return;
+          }
+
+          this.http.get<StudentTask[]>('/api/student/tasks').subscribe({
+            next: (tasks) => {
+              this.availableTasks.set(
+                tasks.filter(
+                  (task) =>
+                    task.groupId === request.groupId &&
+                    task.examTermId === request.examTermId,
+                ),
+              );
+              this.isBusy.set(false);
+            },
+            error: (error: HttpErrorResponse) => {
+              this.isBusy.set(false);
+              this.taskLoadFailed.set(true);
+              this.errorMessage.set(
+                this.getErrorMessage(error, 'Prijava je potvrđena, ali zadaci nisu mogli da se učitaju.'),
+              );
+            },
+          });
         },
         error: (error: HttpErrorResponse) => {
           this.isBusy.set(false);
@@ -89,10 +131,41 @@ export class App {
       });
   }
 
+  downloadTask(task: StudentTask): void {
+    this.errorMessage.set('');
+    this.downloadingTaskId.set(task.taskId);
+
+    this.http
+      .get(`/api/student/tasks/${task.taskId}/download`, { responseType: 'blob' })
+      .subscribe({
+        next: (archive) => {
+          const downloadUrl = URL.createObjectURL(archive);
+          const link = document.createElement('a');
+          link.href = downloadUrl;
+          link.download = `task-${task.taskId}.zip`;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+          this.downloadingTaskId.set(null);
+        },
+        error: (error: HttpErrorResponse) => {
+          this.downloadingTaskId.set(null);
+          this.errorMessage.set(
+            this.getErrorMessage(
+              error,
+              'Zadatak nije mogao da se preuzme. Proverite da li je termin polaganja počeo i da li još traje.',
+            ),
+          );
+        },
+      });
+  }
+
   logout(): void {
     sessionStorage.removeItem(AUTH_TOKEN_KEY);
     this.isLoggedIn.set(false);
     this.verification.set(null);
+    this.availableTasks.set([]);
+    this.taskLoadFailed.set(false);
+    this.downloadingTaskId.set(null);
     this.errorMessage.set('');
     this.loginForm = { username: '', password: '' };
     this.registrationForm = {
